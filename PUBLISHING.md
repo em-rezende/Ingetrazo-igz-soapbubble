@@ -11,9 +11,13 @@ aparecer em <https://ingetrazo.com/extensiones> (o catálogo
 
 > **Estado em 2026-12-01:** repositório, `main`, tag `v1.0.0` e Release (com o
 > ZIP) publicados em
-> <https://github.com/em-rezende/Ingetrazo-igz-soapbubble>. A verificação real
-> do catálogo (`tools/catalog.py check`) respondeu `All good.` Falta só o
-> pull request, **aguardando a sua autorização**.
+> <https://github.com/em-rezende/Ingetrazo-igz-soapbubble>; a verificação real
+> do catálogo (`tools/catalog.py check`) respondeu `All good.`
+>
+> **Pull request aberto:**
+> <https://github.com/ingelibre/ingetrazo-extensions/pull/530> — verificações
+> `check`, `automerge` e `pull-request` aprovadas; aguardando a revisão de um
+> mantenedor.
 
 ---
 
@@ -161,7 +165,7 @@ All good.
 
 ---
 
-## 5. Abrir o pull request no catálogo — **aguardando a sua autorização**
+## 5. Abrir o pull request no catálogo — **aberto: [#530](https://github.com/ingelibre/ingetrazo-extensions/pull/530)**
 
 1. Faça um **fork** de <https://github.com/ingelibre/ingetrazo-extensions>.
 2. No seu fork, envie (pelo navegador, em **Add file ▸ Upload files**, ou por
@@ -276,8 +280,9 @@ catálogo e o nome da pasta que o IngeTrazo instala em
 - [x] `sha256` do asset publicado igual ao da ficha (`certutil -hashfile`).
 - [x] `python tools/check_entry.py` termina com `OK`.
 - [x] `tools/catalog.py check` (o robô do catálogo) termina com `All good.`
-- [ ] `ingetrazo` na ficha é a versão em que o plugin foi realmente testado.
-- [ ] Fork do catálogo com `extensions/igz_soapbubble.toml` e
-      `screenshots/igz_soapbubble.png`.
-- [ ] Pull request aberto (somente após a sua autorização).
+- [x] `ingetrazo` na ficha é a versão em que o plugin foi realmente testado
+      (`0.6.3.2`).
+- [x] Fork do catálogo com `extensions/igz_soapbubble.toml` e
+      `screenshots/igz_soapbubble.png` (branch `add-igz_soapbubble`).
+- [x] Pull request aberto (somente após a sua autorização): #530.
 
