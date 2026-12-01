@@ -23,7 +23,7 @@ repository = "https://github.com/em-rezende/Ingetrazo-igz-soapbubble"
 download = "https://github.com/em-rezende/Ingetrazo-igz-soapbubble/releases/download/v1.0.0/igz_soapbubble-1.0.0.zip"
 sha256 = "f4041a81b7f0521103de6b5b458525c547ffb923d3333370d52de45c2695d1f9"
 
-ingetrazo = "0.6.4"
+ingetrazo = "0.6.3.2"
 screenshot = "igz_soapbubble.png"
 tags = ["architecture", "structures"]
 
