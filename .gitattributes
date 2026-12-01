@@ -1,0 +1,15 @@
+# Texto guardado com finais de linha LF no repositório.
+# O arquivo de distribuição (dist/*.zip) também é gerado com LF por
+# tools/build_dist.py, de modo que o SHA-256 publicado pode ser
+# reconstruído em qualquer sistema.
+* text=auto eol=lf
+
+# Binários: nunca converter
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.webp binary
+*.zip binary
+*.cdr binary
+*.dwg binary
+*.igz binary

@@ -1,0 +1,257 @@
+# Publicação — IGZ Soap Bubble no catálogo do IngeTrazo
+
+Guia do que já está pronto neste repositório e do que falta para o plugin
+aparecer em <https://ingetrazo.com/extensiones> (o catálogo
+`ingelibre/ingetrazo-extensions`), seguindo:
+
+- a documentação oficial de plugins:
+  <https://github.com/ingelibre/ingetrazo/blob/main/docs/plugins.md>
+- as regras do catálogo: `TEMPLATE.toml`, `README.md` e `tools/catalog.py` de
+  <https://github.com/ingelibre/ingetrazo-extensions>
+
+> **Nada foi enviado ao GitHub.** Este guia só executa passos locais; a tag, a
+> Release e o pull request são ações suas (ou autorize e eu faço).
+
+---
+
+## O que já está pronto
+
+| Item | Caminho | Observação |
+| :--- | :--- | :--- |
+| Pacote instalável | `dist/igz_soapbubble-1.0.0.zip` | uma pasta `igz_soapbubble/` com `__init__.py`, `core/`, `i18n/`, `icons/` |
+| Gerador do pacote | `tools/build_dist.py` | build determinístico (LF, data e permissões fixas) + SHA-256 |
+| Ficha do catálogo | `publish/extensions/igz_soapbubble.toml` | já com `id`, `version`, `license`, `download`, `sha256`, `ingetrazo`, `tags`, `name`, `summary` e `description` em es/en/pt |
+| Captura para o catálogo | `screenshots/igz_soapbubble.png` | 1200×750, 371 KB (limite do catálogo: 600 KB); já com o nome que o catálogo usa |
+| Conferência local | `tools/check_entry.py` | aplica as mesmas regras de `tools/catalog.py` antes do PR |
+| Repositório Git | `.git`, `.gitattributes`, `.gitignore` | commit inicial criado e remoto `origin` configurado (sem push) |
+
+O plugin **não foi alterado**: o código em `igz_soapbubble/` é o mesmo que foi
+testado. O ZIP é gerado a partir dele, apenas sem `__pycache__`/`.pyc` e com
+finais de linha LF (o mesmo que o Git guarda), para que o SHA-256 publicado
+possa ser reconstruído em qualquer sistema.
+
+---
+
+## 1. Publicar este repositório no GitHub
+
+Crie no GitHub o repositório **vazio** (sem README, sem licença):
+<https://github.com/new> ▸ nome `Ingetrazo-igz-soapbubble` ▸ **Public**.
+
+O remoto `origin` já está configurado neste clone; falta só o push (usa as
+suas credenciais/token e **nada foi enviado**):
+
+```powershell
+git remote -v                 # origin → https://github.com/em-rezende/Ingetrazo-igz-soapbubble.git
+git push -u origin main
+```
+
+Se criar o repositório com outro nome ou conta, troque a URL:
+
+```powershell
+git remote set-url origin https://github.com/<conta>/<repositorio>.git
+```
+
+O commit inicial já existe (`git log`), com autor local
+`Ezequiel M. Rezende <em-rezende@users.noreply.github.com>`. Para usar outro
+e-mail público (o global do Git não está configurado nesta máquina):
+
+```powershell
+git config user.email "seu@email"
+git commit --amend --reset-author --no-edit
+```
+
+---
+
+## 2. Gerar o arquivo de distribuição
+
+```powershell
+python tools/build_dist.py
+```
+
+Saída esperada (o SHA-256 é impresso e é o que vai na ficha):
+
+```
+Pacote  : ...\dist\igz_soapbubble-1.0.0.zip
+Arquivos: 15   Tamanho: 32480 bytes
+sha256  : <64 hexadecimais>
+```
+
+O ZIP é **reproduzível**: rodar de novo, em outra máquina ou depois de um
+`git clone`, produz exatamente os mesmos bytes — e portanto o mesmo SHA-256.
+
+A pasta `dist/` está no `.gitignore`: o pacote **não** vai para o histórico do
+repositório, só para a Release (é de lá que o catálogo o baixa).
+
+---
+
+## 3. Criar a tag `v1.0.0` e a Release com o ZIP
+
+O catálogo baixa o arquivo de uma URL **com tag** (nunca de `main`), então a
+Release é o passo que dá endereço fixo ao pacote.
+
+```powershell
+git tag -a v1.0.0 -m "IGZ Soap Bubble 1.0.0"
+git push origin v1.0.0
+```
+
+1. GitHub ▸ **Releases** ▸ **Draft a new release**.
+2. *Choose a tag*: `v1.0.0` (a tag já enviada) ▸ título `1.0.0`.
+3. Anexe **`dist/igz_soapbubble-1.0.0.zip`** como *binary asset*.
+4. **Publish release**.
+
+A URL de download passa a ser exatamente a que está na ficha:
+
+```
+https://github.com/em-rezende/Ingetrazo-igz-soapbubble/releases/download/v1.0.0/igz_soapbubble-1.0.0.zip
+```
+
+Confira o hash do que está publicado (deve ser igual ao `sha256` da ficha):
+
+```powershell
+certutil -hashfile igz_soapbubble-1.0.0.zip SHA256
+```
+
+---
+
+## 4. Conferir a ficha do catálogo
+
+```powershell
+python tools/check_entry.py
+```
+
+Esperado: `OK: igz_soapbubble.toml passa nas regras do catalogo`.
+
+O script confere o que o robô do catálogo confere: campos obrigatórios, `id`
+(`^[a-z][a-z0-9_]{1,47}$`), `version`, `license` na lista de licenças livres,
+`sha256` de 64 hexadecimais **igual ao do ZIP em `dist/`**, `download` em
+`https` apontando para tag (não `main`), `ingetrazo`, 1–4 `tags` da lista fixa,
+`es` ou `en` presentes, `summary` até 240 caracteres, captura até 600 KB e o
+pacote até 5 MB.
+
+Se algo divergir, ajuste `publish/extensions/igz_soapbubble.toml` (é o único
+lugar com versão/hash do catálogo) e rode de novo.
+
+
+---
+
+## 5. Abrir o pull request no catálogo
+
+1. Faça um **fork** de <https://github.com/ingelibre/ingetrazo-extensions>.
+2. No seu fork, envie (pelo navegador, em **Add file ▸ Upload files**, ou por
+   Git) exatamente estes dois arquivos, com estes caminhos:
+
+   | Do seu repositório | Para o fork |
+   | :--- | :--- |
+   | `publish/extensions/igz_soapbubble.toml` | `extensions/igz_soapbubble.toml` |
+   | `screenshots/igz_soapbubble.png` | `screenshots/igz_soapbubble.png` |
+
+3. **Não** altere `reviewed.toml` (é só dos mantenedores) e não toque em
+   outras fichas.
+4. Abra o pull request para `main` com o corpo abaixo (o template do
+   repositório pede em inglês/espanhol).
+
+### Corpo do pull request (copie e cole)
+
+```markdown
+- [x] One file `extensions/<id>.toml`, copied from `TEMPLATE.toml`
+- [x] `download` points at a **tag or commit**, not a branch
+- [x] I tested it with the IngeTrazo version in `ingetrazo`
+- [x] The licence in `license` is the one in my code
+- [x] I did **not** edit `reviewed.toml` (maintainers only)
+
+**What does it do?**
+
+Adds **Soap Bubble** (`igz_soapbubble`), a plugin by Ezequiel M. Rezende
+(GPL-3.0-or-later) that brings procedural form-finding to IngeTrazo:
+
+- **Create Soap Bubble Surface…** builds a bubble / minimal-skin surface
+  either from a 3D contour selected in the viewport (edges, vertices or
+  curves) or from parametric presets (pneumatic dome, hyperbolic paraboloid,
+  saddle). The mesh is relaxed with iterative Laplacian smoothing, faces are
+  oriented automatically and the result can be created as its own group.
+- **Apply Bubble Pressure…** inflates or depresses an existing mesh along its
+  vertex normals, with a live preview while the pressure slider is dragged, a
+  magnitude/direction indicator and undo/redo integrated into the model
+  history (`SnapshotImport`), so every operation is one undo step.
+
+The plugin is a Python package (`__init__.py` plus `core/`, `i18n/`, `icons/`)
+that exposes `setup(app)` and adds its own toolbar; it installs from the single
+ZIP referenced by `download` (sha256 in the entry). UI strings are translated
+in `i18n/` for de, en, es, fr, it, pt-BR and zh, with English as the fallback,
+and the icons follow the light and dark themes.
+
+**Does it use the network, run programs or delete files? Why?**
+
+No. The plugin only works inside IngeTrazo: it reads the current selection, the
+scene meshes and its own JSON translation files, and mutates the document
+through IngeTrazo's `SnapshotImport` command layer (undoable). It opens no
+sockets, starts no processes and never removes files. The only imports are
+PySide6 and the application's own `core.history`, `core.i18n`, `core.group`
+and `core.scene`.
+
+Repository: https://github.com/em-rezende/Ingetrazo-igz-soapbubble
+
+Screenshot: `screenshots/igz_soapbubble.png` (1200×750, 371 KB)
+```
+
+Depois do envio:
+
+- o robô confere a ficha em cerca de um minuto (campos, licença, hash,
+  `setup(app)`/ferramenta) — ele **lê** o código com `ast`, nunca o executa;
+- um mantenedor revisa e faz o merge; a página se atualiza sozinha;
+- enquanto ninguém ler o arquivo, a ficha aparece como **«Comunidade»**;
+  depois de lida, o mantenedor acrescenta o `sha256` em `reviewed.toml` e ela
+  passa a **«Revisada»**.
+
+### O que o robô lê no pacote
+
+A verificação automática exige um ponto de entrada: `setup(app)` ou uma
+subclasse de `Tool`. Neste plugin o ponto de entrada é `setup(app)`, definido
+em `igz_soapbubble/core/igz_soapbubble.py` e publicado em
+`igz_soapbubble/__init__.py` (`setup = _core_mod.setup`).
+
+Se o relatório da PR reclamar de «no setup(app)» — a verificação pode olhar
+apenas o `__init__.py` do pacote —, a correção mínima é declarar a função no
+próprio `__init__.py`. **Não foi feito aqui**, para respeitar o pedido de não
+alterar o código:
+
+```python
+def setup(app):
+    """IngeTrazo entry point, implemented in core/igz_soapbubble.py."""
+    return _core_mod.setup(app)
+```
+
+Com essa mudança é preciso rodar `python tools/build_dist.py`, publicar um
+novo ZIP (nova tag/Release) e atualizar `version`, `download` e `sha256`.
+
+---
+
+## Nova versão
+
+1. Altere `version` em `publish/extensions/igz_soapbubble.toml` e rode
+   `python tools/build_dist.py --version <nova>`.
+2. Publique o novo ZIP numa Release com a nova tag (ex.: `v1.0.1`).
+3. Atualize na ficha `version`, `download` e `sha256` com o que o script
+   imprimiu; rode `python tools/check_entry.py`.
+4. Abra uma nova PR no catálogo mudando **somente** a sua ficha (e a captura,
+   se trocar). Vindo da conta que está em `author_url`, tocando só nela, ela é
+   publicada automaticamente como «Comunidade».
+
+O `id` (`igz_soapbubble`) **nunca muda**: é a identidade da extensão no
+catálogo e o nome da pasta que o IngeTrazo instala em
+`%APPDATA%\ingetrazo\plugins\`.
+
+---
+
+## Checklist final
+
+- [ ] Repositório público criado e `git push` feito.
+- [ ] `python tools/build_dist.py` rodado; ZIP conferido (15 arquivos, < 5 MB).
+- [ ] Tag `v1.0.0` criada e Release publicada com o ZIP anexado.
+- [ ] `sha256` do asset publicado igual ao da ficha (`certutil -hashfile`).
+- [ ] `python tools/check_entry.py` termina com `OK`.
+- [ ] `ingetrazo` na ficha é a versão em que o plugin foi realmente testado.
+- [ ] Fork do catálogo com `extensions/igz_soapbubble.toml` e
+      `screenshots/igz_soapbubble.png`.
+- [ ] Pull request aberto (somente após a sua autorização).
+
