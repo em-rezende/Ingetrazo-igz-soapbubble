@@ -9,8 +9,11 @@ aparecer em <https://ingetrazo.com/extensiones> (o catálogo
 - as regras do catálogo: `TEMPLATE.toml`, `README.md` e `tools/catalog.py` de
   <https://github.com/ingelibre/ingetrazo-extensions>
 
-> **Nada foi enviado ao GitHub.** Este guia só executa passos locais; a tag, a
-> Release e o pull request são ações suas (ou autorize e eu faço).
+> **Estado em 2026-12-01:** repositório, `main`, tag `v1.0.0` e Release (com o
+> ZIP) publicados em
+> <https://github.com/em-rezende/Ingetrazo-igz-soapbubble>. A verificação real
+> do catálogo (`tools/catalog.py check`) respondeu `All good.` Falta só o
+> pull request, **aguardando a sua autorização**.
 
 ---
 
@@ -35,7 +38,7 @@ qualquer sistema.
 
 ---
 
-## 1. Publicar este repositório no GitHub
+## 1. Publicar este repositório no GitHub — **feito**
 
 Crie no GitHub o repositório **vazio** (sem README, sem licença):
 <https://github.com/new> ▸ nome `Ingetrazo-igz-soapbubble` ▸ **Public**.
@@ -65,7 +68,7 @@ git commit --amend --reset-author --no-edit
 
 ---
 
-## 2. Gerar o arquivo de distribuição
+## 2. Gerar o arquivo de distribuição — **feito**
 
 ```powershell
 python tools/build_dist.py
@@ -87,7 +90,7 @@ repositório, só para a Release (é de lá que o catálogo o baixa).
 
 ---
 
-## 3. Criar a tag `v1.0.0` e a Release com o ZIP
+## 3. Criar a tag `v1.0.0` e a Release com o ZIP — **feito**
 
 O catálogo baixa o arquivo de uma URL **com tag** (nunca de `main`), então a
 Release é o passo que dá endereço fixo ao pacote.
@@ -116,7 +119,7 @@ certutil -hashfile igz_soapbubble-1.0.0.zip SHA256
 
 ---
 
-## 4. Conferir a ficha do catálogo
+## 4. Conferir a ficha do catálogo — **feito**
 
 ```powershell
 python tools/check_entry.py
@@ -134,10 +137,31 @@ pacote até 5 MB.
 Se algo divergir, ajuste `publish/extensions/igz_soapbubble.toml` (é o único
 lugar com versão/hash do catálogo) e rode de novo.
 
+### A verificação real do catálogo (a mesma do robô)
+
+Baixa o ZIP publicado, confere o `sha256` e lê o código com `ast` (sem
+executar), exatamente como o CI do catálogo:
+
+```powershell
+$tmp = Join-Path $env:TEMP 'ingetrazo-extensions-check'
+git clone --depth 1 https://github.com/ingelibre/ingetrazo-extensions $tmp
+Copy-Item publish/extensions/igz_soapbubble.toml "$tmp/extensions/"
+Copy-Item screenshots/igz_soapbubble.png "$tmp/screenshots/"
+python "$tmp/tools/catalog.py" check igz_soapbubble
+```
+
+Resultado em 2026-12-01, contra o asset já publicado:
+
+```
+Checked 1 entry.
+All good.
+```
+
+
 
 ---
 
-## 5. Abrir o pull request no catálogo
+## 5. Abrir o pull request no catálogo — **aguardando a sua autorização**
 
 1. Faça um **fork** de <https://github.com/ingelibre/ingetrazo-extensions>.
 2. No seu fork, envie (pelo navegador, em **Add file ▸ Upload files**, ou por
@@ -246,11 +270,12 @@ catálogo e o nome da pasta que o IngeTrazo instala em
 
 ## Checklist final
 
-- [ ] Repositório público criado e `git push` feito.
-- [ ] `python tools/build_dist.py` rodado; ZIP conferido (15 arquivos, < 5 MB).
-- [ ] Tag `v1.0.0` criada e Release publicada com o ZIP anexado.
-- [ ] `sha256` do asset publicado igual ao da ficha (`certutil -hashfile`).
-- [ ] `python tools/check_entry.py` termina com `OK`.
+- [x] Repositório público criado e `git push` feito.
+- [x] `python tools/build_dist.py` rodado; ZIP conferido (15 arquivos, < 5 MB).
+- [x] Tag `v1.0.0` criada e Release publicada com o ZIP anexado.
+- [x] `sha256` do asset publicado igual ao da ficha (`certutil -hashfile`).
+- [x] `python tools/check_entry.py` termina com `OK`.
+- [x] `tools/catalog.py check` (o robô do catálogo) termina com `All good.`
 - [ ] `ingetrazo` na ficha é a versão em que o plugin foi realmente testado.
 - [ ] Fork do catálogo com `extensions/igz_soapbubble.toml` e
       `screenshots/igz_soapbubble.png`.
