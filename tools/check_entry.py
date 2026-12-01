@@ -16,6 +16,7 @@
 
 from __future__ import annotations
 
+import ast
 import hashlib
 import re
 import sys
@@ -150,6 +151,35 @@ def check(entry: dict) -> list[str]:
     return problems
 
 
+def _has_entry_point(archive: zipfile.ZipFile, ident: str) -> bool:
+    """True when the package declares ``setup(app)`` or a ``Tool`` subclass.
+
+    The catalog reads the code with ``ast`` (it never runs it) and refuses a
+    package with no entry point («no setup(app)»); this mirrors that check,
+    looking at the package ``__init__.py`` first.
+    """
+    names = [info.filename for info in archive.infolist()
+             if not info.is_dir() and info.filename.endswith(".py")
+             and info.filename.startswith(f"{ident}/")]
+    names.sort(key=lambda item: item != f"{ident}/__init__.py")
+
+    for name in names:
+        try:
+            tree = ast.parse(archive.read(name).decode("utf-8"))
+        except (SyntaxError, UnicodeDecodeError, ValueError):
+            continue
+        for node in tree.body:
+            if isinstance(node, ast.FunctionDef) and node.name == "setup":
+                return True
+            if isinstance(node, ast.ClassDef):
+                bases = [getattr(base, "id", None)
+                         or getattr(base, "attr", None)
+                         for base in node.bases]
+                if "Tool" in bases:
+                    return True
+    return False
+
+
 def check_local_package(entry: dict) -> list[str]:
     """Compare the local ZIP in dist/ with the entry, when it exists."""
     name = entry.get("download", "").rsplit("/", 1)[-1]
@@ -164,10 +194,16 @@ def check_local_package(entry: dict) -> list[str]:
     with zipfile.ZipFile(package) as archive:
         names = [info.filename for info in archive.infolist()
                  if not info.is_dir()]
+        has_entry_point = _has_entry_point(archive, entry.get("id", ""))
     if f"{entry.get('id')}/__init__.py" not in names:
         problems.append(
             f"dist/{name} nao tem {entry.get('id')}/__init__.py na raiz")
+    if not has_entry_point:
+        problems.append(
+            f"dist/{name} nao declara `setup(app)` nem uma subclasse de Tool "
+            "(o catalogo recusa com «no setup(app)»)")
     return problems
+
 
 
 def main() -> int:

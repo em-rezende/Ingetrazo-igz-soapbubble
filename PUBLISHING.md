@@ -25,10 +25,13 @@ aparecer em <https://ingetrazo.com/extensiones> (o catálogo
 | Conferência local | `tools/check_entry.py` | aplica as mesmas regras de `tools/catalog.py` antes do PR |
 | Repositório Git | `.git`, `.gitattributes`, `.gitignore` | commit inicial criado e remoto `origin` configurado (sem push) |
 
-O plugin **não foi alterado**: o código em `igz_soapbubble/` é o mesmo que foi
-testado. O ZIP é gerado a partir dele, apenas sem `__pycache__`/`.pyc` e com
-finais de linha LF (o mesmo que o Git guarda), para que o SHA-256 publicado
-possa ser reconstruído em qualquer sistema.
+O código do plugin continua o mesmo, com **uma** alteração feita a pedido, para
+o catálogo: `igz_soapbubble/__init__.py` declara `def setup(app)` (antes era
+`setup = _core_mod.setup`), que apenas delega para a implementação em
+`core/igz_soapbubble.py` — comportamento idêntico para o IngeTrazo. O ZIP é
+gerado a partir disso, sem `__pycache__`/`.pyc` e com finais de linha LF (o
+mesmo que o Git guarda), para que o SHA-256 publicado possa ser reconstruído em
+qualquer sistema.
 
 ---
 
@@ -72,7 +75,7 @@ Saída esperada (o SHA-256 é impresso e é o que vai na ficha):
 
 ```
 Pacote  : ...\dist\igz_soapbubble-1.0.0.zip
-Arquivos: 15   Tamanho: 32480 bytes
+Arquivos: 15   Tamanho: 32674 bytes
 sha256  : <64 hexadecimais>
 ```
 
@@ -203,26 +206,24 @@ Depois do envio:
   depois de lida, o mantenedor acrescenta o `sha256` em `reviewed.toml` e ela
   passa a **«Revisada»**.
 
-### O que o robô lê no pacote
+### Ponto de entrada do pacote (`setup(app)`)
 
-A verificação automática exige um ponto de entrada: `setup(app)` ou uma
-subclasse de `Tool`. Neste plugin o ponto de entrada é `setup(app)`, definido
-em `igz_soapbubble/core/igz_soapbubble.py` e publicado em
-`igz_soapbubble/__init__.py` (`setup = _core_mod.setup`).
+A verificação automática exige um ponto de entrada: uma função `setup(app)` ou
+uma subclasse de `Tool`. Sem isso o relatório dela diz «no setup(app)».
 
-Se o relatório da PR reclamar de «no setup(app)» — a verificação pode olhar
-apenas o `__init__.py` do pacote —, a correção mínima é declarar a função no
-próprio `__init__.py`. **Não foi feito aqui**, para respeitar o pedido de não
-alterar o código:
+`igz_soapbubble/__init__.py` agora declara a função no **próprio arquivo raiz
+do pacote** — ela só delega para a implementação em `core/igz_soapbubble.py`:
 
 ```python
 def setup(app):
-    """IngeTrazo entry point, implemented in core/igz_soapbubble.py."""
+    """Registra a barra de ferramentas do Soap Bubble no IngeTrazo."""
     return _core_mod.setup(app)
 ```
 
-Com essa mudança é preciso rodar `python tools/build_dist.py`, publicar um
-novo ZIP (nova tag/Release) e atualizar `version`, `download` e `sha256`.
+Assim o IngeTrazo carrega o plugin exatamente como antes (o carregador chama
+`module.setup(app)`) e o robô do catálogo encontra o ponto de entrada onde ele
+procura. `python tools/check_entry.py` confere isso lendo o `__init__.py` do
+ZIP com `ast`, igual ao catálogo — que **lê** o código e nunca o executa.
 
 ---
 

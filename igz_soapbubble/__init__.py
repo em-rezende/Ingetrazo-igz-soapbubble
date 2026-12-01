@@ -39,6 +39,13 @@ _core_mod = _load_module_from_file(
     os.path.join(_CORE_DIR, "igz_soapbubble.py"),
 )
 
-setup = _core_mod.setup
+# Ponto de entrada do plugin. Precisa ser uma função `setup(app)` definida
+# neste arquivo: é isso que o IngeTrazo chama ao carregar o plugin e o que a
+# verificação automática do catálogo de extensões (tools/catalog.py)
+# procura no `__init__.py` do pacote. A implementação fica em core/.
+def setup(app):
+    """Registra a barra de ferramentas do Soap Bubble no IngeTrazo."""
+    return _core_mod.setup(app)
+
 
 __all__ = ["setup"]
