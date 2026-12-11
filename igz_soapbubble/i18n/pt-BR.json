@@ -8,6 +8,7 @@
   "ERR_NO_CONTOUR": "Selecione pelo menos 3 arestas ou pontos formando um contorno 3D na janela de visualização antes de usar este modo.",
   "ERR_NO_MESH": "Nenhuma malha de destino foi encontrada na cena ativa.",
   "ERR_NO_FACES": "Nenhuma face de malha foi encontrada na cena ativa para aplicar a pressão de bolha.",
+  "ERR_NO_PRESSURE_TARGET": "Selecione o grupo ou as faces que você quer inflar (ou abra o grupo para edição) antes de aplicar a pressão de bolha.",
   "ERR_CREATE_FAILED": "Falha ao criar a superfície na janela de visualização:\n{error}",
   "ERR_PRESSURE_FAILED": "Falha ao aplicar a pressão de bolha na janela de visualização:\n{error}",
 

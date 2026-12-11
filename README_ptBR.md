@@ -40,9 +40,9 @@ O plugin também conta com a ferramenta **Pressão de Bolha** (*Bubble Pressure*
 
 * **Histórico de Viewport Não Destrutivo**:
 
-  * Totalmente integrado ao sistema nativo `SnapshotImport` do IngeTrazo.
+  * A criação da superfície passa pelo sistema nativo `SnapshotImport` do IngeTrazo.
 
-  * Pilhas personalizadas de desfazer/refazer sincronizadas (`Ctrl+Z` / `Ctrl+Y`) para rastreamento de deformações no nível de vértice.
+  * A pressão da bolha é um `Command` próprio (`BubblePressureCommand`), que guarda a posição antiga e a nova de cada vértice movido e as reaplica em `do` / `undo` — um único `Ctrl+Z` devolve a forma, tanto em geometria solta quanto dentro de grupos.
 
 * **Orientação Dinâmica e Agrupamento**:
 
@@ -134,6 +134,8 @@ $$
 
 O recurso **Aplicar Pressão** permite inflar ou deprimir malhas 3D existentes:
 
+* **Somente a Geometria Selecionada**: A pressão atua apenas no que a ferramenta pode tocar — os grupos da seleção (malha inteira), as faces/arestas da seleção (somente essas faces) e o grupo em edição. Como toda a geometria solta compartilha uma única `scene.loose_mesh`, usar a seleção de faces evita que uma bolha solta arraste o resto da cena; sem seleção (e sem grupo aberto) a ferramenta pede uma seleção em vez de adivinhar.
+
 * **Detecção de Bordas Fixas**: Analisa a contagem de faces por aresta. Arestas conectadas a $\le 1$ face são identificadas como bordas abertas e mantidas fixas no espaço para atuar como cabos de ancoragem estrutural.
 
 * **Acúmulo de Normais**: Calcula as normais unitárias de cada face e as soma nos vértices correspondentes para determinar vetores normais suavizados $\vec{N}_v$.
@@ -170,11 +172,13 @@ O recurso **Aplicar Pressão** permite inflar ou deprimir malhas 3D existentes:
 
 Para garantir total compatibilidade com o histórico de desfazer da *Viewport* do IngeTrazo:
 
-1. As operações são executadas através de chamadas `SnapshotImport(mutate)`.
+1. A criação da superfície é executada dentro de `SnapshotImport(mutate)`.
 
-2. O plugin mantém pilhas de deltas internas (`_PRESSURE_UNDO_STACK` e `_PRESSURE_REDO_STACK`).
+2. A pressão da bolha é um `Command` próprio (`BubblePressureCommand`): ele guarda `(malha, vértice, posição_antiga, posição_nova)` de cada vértice movido e atribui essas posições em `do(scene)` / `undo(scene)`.
 
-3. Atalhos nativos de desfazer (`Ctrl+Z`, `Ctrl+Y`, `Ctrl+Shift+Z`) são monitorados automaticamente. Quando uma ação de pressão é desfeita, os deltas de vértices são invertidos sem corromper o histórico restante da cena.
+3. O comando entra na pilha com `viewport.history.execute(...)`, então o `Ctrl+Z` / `Ctrl+Y` do próprio IngeTrazo desfaz e refaz o traço — sem hook nas ações de Desfazer/Refazer e sem mover os vértices duas vezes na geometria solta (onde o `SnapshotImport` já restaura `scene.mesh`) nem ficar de fora nos grupos (que o `SnapshotImport` não registra).
+
+4. As posições são escritas de forma absoluta (`Mesh.place_vertex`), porque desfazer por deltas inversos acumulava erro de *float32*.
 
 ### 4. Internacionalização (i18n)
 

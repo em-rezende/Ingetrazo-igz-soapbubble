@@ -32,7 +32,7 @@ from pathlib import Path
 #: Nome da pasta do plugin: precisa ser igual ao `id` da ficha do catálogo.
 PLUGIN_DIR_NAME = "igz_soapbubble"
 #: Versão usada quando --version não é informado (igual à da ficha .toml).
-DEFAULT_VERSION = "1.0.0"
+DEFAULT_VERSION = "1.0.1"
 #: Repositório que hospeda o pacote (usado só para imprimir as URLs).
 REPOSITORY = "https://github.com/em-rezende/Ingetrazo-igz-soapbubble"
 

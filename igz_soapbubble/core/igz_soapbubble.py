@@ -4,7 +4,7 @@
 # Arquivo: core/igz_soapbubble.py
 # Descrição: Creates soap bubble / skin surfaces from 3D contours or
 #            parametric presets and applies positive/negative bubble pressure
-#            directly in the IngeTrazo Viewport via SnapshotImport.
+#            directly in the IngeTrazo Viewport through its history commands.
 # =========================================================================
 """Core logic for Soap Bubble."""
 
@@ -26,35 +26,21 @@ from PySide6.QtWidgets import (
     QToolBar,
 )
 
-from core.history import SnapshotImport
+from core.history import Command, SnapshotImport
 
-try:
-    from _igz_soapbubble_core.dialogs import (
-        DEFAULT_DIALOG_STRINGS,
-        MODE_FROM_SELECTION,
-        MODE_HYPER_PARABOLOID,
-        MODE_PNEUMATIC,
-        MODE_SADDLE,
-        BubblePressureDialog,
-        ResultDialog,
-        SoapBubbleDialog,
-    )
-except ImportError:
-    from dialogs import (
-        DEFAULT_DIALOG_STRINGS,
-        MODE_FROM_SELECTION,
-        MODE_HYPER_PARABOLOID,
-        MODE_PNEUMATIC,
-        MODE_SADDLE,
-        BubblePressureDialog,
-        ResultDialog,
-        SoapBubbleDialog,
-    )
+from _igz_soapbubble_core.dialogs import (
+    DEFAULT_DIALOG_STRINGS,
+    MODE_FROM_SELECTION,
+    MODE_HYPER_PARABOLOID,
+    MODE_PNEUMATIC,
+    MODE_SADDLE,
+    BubblePressureDialog,
+    ResultDialog,
+    SoapBubbleDialog,
+)
 
 PLUGIN_NAME = "Soap Bubble"
 TOOLBAR_OBJECT_NAME = "igz_soapbubble_toolbar"
-_PRESSURE_UNDO_STACK = []
-_PRESSURE_REDO_STACK = []
 
 STRINGS = {
     **DEFAULT_DIALOG_STRINGS,
@@ -74,6 +60,10 @@ STRINGS = {
     ),
     "ERR_NO_MESH": "No target mesh found in the active scene.",
     "ERR_NO_FACES": "No mesh faces found in the active scene to apply bubble pressure.",
+    "ERR_NO_PRESSURE_TARGET": (
+        "Select the group or the faces you want to inflate (or open the group "
+        "for editing) before applying bubble pressure."
+    ),
     "ERR_CREATE_FAILED": "Failed to create surface in the Viewport:\n{error}",
     "ERR_PRESSURE_FAILED": "Failed to apply bubble pressure in the Viewport:\n{error}",
 }
@@ -691,155 +681,133 @@ def _quantize_pt(pt, tol=1e-4):
     )
 
 
-def _apply_pressure_to_mesh(mesh, pressure, relax_steps=25):
-    """Applies positive/negative normal pressure and returns (upd, tot, deltas)."""
-    faces = list(getattr(mesh, "faces", None) or [])
-    if not faces:
-        raise RuntimeError(_t("ERR_NO_FACES"))
+def _set_vertex_position(mesh, vertex, position):
+    """Places ``vertex`` exactly at ``position`` (absolute, never a delta)."""
+    if mesh is None or vertex is None:
+        return False
 
-    v_keys = {}
-    v_objects = []
-    v_initial = []
-    v_positions = []
-    v_normals = []
-    v_neighbors = []
-    edge_face_counts = {}
+    target = QVector3D(float(position[0]), float(position[1]), float(position[2]))
 
-    for face in faces:
-        v_objs, pts = _face_vertex_objects_and_positions(face)
-        if len(pts) < 3:
-            continue
-        fn = _compute_face_normal(pts)
-        f_idxs = []
-        m = len(pts)
-        for k in range(m):
-            a = pts[k]
-            b = pts[(k + 1) % m]
-            ka = _quantize_pt(a)
-            kb = _quantize_pt(b)
-            edge_key = (ka, kb) if ka <= kb else (kb, ka)
-            edge_face_counts[edge_key] = edge_face_counts.get(edge_key, 0) + 1
+    place = getattr(mesh, "place_vertex", None)
+    if callable(place):
+        try:
+            place(vertex, target)
+            return True
+        except Exception:
+            pass
 
-            if ka not in v_keys:
-                v_keys[ka] = len(v_positions)
-                v_objects.append(v_objs[k] if k < len(v_objs) else None)
-                v_initial.append(tuple(a))
-                v_positions.append(list(a))
-                v_normals.append([0.0, 0.0, 0.0])
-                v_neighbors.append(set())
-            idx = v_keys[ka]
-            f_idxs.append(idx)
-            v_normals[idx][0] += fn[0]
-            v_normals[idx][1] += fn[1]
-            v_normals[idx][2] += fn[2]
-
-        for k in range(len(f_idxs)):
-            cur = f_idxs[k]
-            nxt = f_idxs[(k + 1) % len(f_idxs)]
-            prv = f_idxs[(k - 1) % len(f_idxs)]
-            v_neighbors[cur].add(nxt)
-            v_neighbors[cur].add(prv)
-
-    if not v_positions:
-        raise RuntimeError(_t("ERR_NO_FACES"))
-
-    fixed_keys = set()
-    for face in faces:
-        _, pts = _face_vertex_objects_and_positions(face)
-        m = len(pts)
-        for k in range(m):
-            a = pts[k]
-            b = pts[(k + 1) % m]
-            ka = _quantize_pt(a)
-            kb = _quantize_pt(b)
-            edge_key = (ka, kb) if ka <= kb else (kb, ka)
-            if edge_face_counts.get(edge_key, 0) <= 1:
-                fixed_keys.add(ka)
-                fixed_keys.add(kb)
-
-    key_to_idx = {k: idx for idx, k in enumerate(v_keys.keys())}
-    fixed_indices = {key_to_idx[k] for k in fixed_keys if k in key_to_idx}
-
-    free_indices = [i for i in range(len(v_positions)) if i not in fixed_indices]
-    if not free_indices:
-        free_indices = list(range(len(v_positions)))
-
-    cx = sum(v_positions[i][0] for i in free_indices) / len(free_indices)
-    cy = sum(v_positions[i][1] for i in free_indices) / len(free_indices)
-    cz = sum(v_positions[i][2] for i in free_indices) / len(free_indices)
-    max_d = max(
-        [
-            _dist3(
-                (v_positions[i][0], v_positions[i][1], v_positions[i][2]),
-                (cx, cy, cz),
-            )
-            for i in free_indices
-        ]
-        + [1e-6]
-    )
-
-    updated_count = 0
-    for idx in free_indices:
-        nx, ny, nz = v_normals[idx]
-        nlen = math.sqrt(nx * nx + ny * ny + nz * nz)
-        if nlen > 1e-9:
-            nx, ny, nz = nx / nlen, ny / nlen, nz / nlen
-        else:
-            nx, ny, nz = 0.0, 0.0, 1.0
-
-        dist_c = _dist3(
-            (v_positions[idx][0], v_positions[idx][1], v_positions[idx][2]),
-            (cx, cy, cz),
+    move = getattr(mesh, "move_vertex", None)
+    current = _to_xyz(vertex)
+    if not callable(move) or current is None:
+        return False
+    try:
+        move(
+            vertex,
+            QVector3D(
+                float(position[0]) - current[0],
+                float(position[1]) - current[1],
+                float(position[2]) - current[2],
+            ),
         )
-        weight = max(0.25, 1.0 - 0.75 * ((dist_c / max_d) ** 2))
-        disp = pressure * weight
+        return True
+    except Exception:
+        return False
 
-        v_positions[idx][0] += nx * disp
-        v_positions[idx][1] += ny * disp
-        v_positions[idx][2] += nz * disp
-        updated_count += 1
 
-    for _ in range(max(0, int(relax_steps))):
-        next_pos = [list(p) for p in v_positions]
-        for idx in free_indices:
-            nbrs = list(v_neighbors[idx])
-            if not nbrs:
-                continue
-            ax = sum(v_positions[nb][0] for nb in nbrs) / len(nbrs)
-            ay = sum(v_positions[nb][1] for nb in nbrs) / len(nbrs)
-            az = sum(v_positions[nb][2] for nb in nbrs) / len(nbrs)
-            next_pos[idx][0] = 0.5 * (v_positions[idx][0] + ax)
-            next_pos[idx][1] = 0.5 * (v_positions[idx][1] + ay)
-            next_pos[idx][2] = 0.5 * (v_positions[idx][2] + az)
-        v_positions = next_pos
-
-    has_move_vertex = hasattr(mesh, "move_vertex") and callable(mesh.move_vertex)
-    recorded_deltas = []
-    for idx in free_indices:
-        v_obj = v_objects[idx]
-        if v_obj is None:
+def _mark_meshes_changed(meshes):
+    """Drops the render caches of the meshes whose vertices have moved."""
+    for mesh in meshes:
+        if mesh is None:
             continue
-        dx = float(v_positions[idx][0] - v_initial[idx][0])
-        dy = float(v_positions[idx][1] - v_initial[idx][1])
-        dz = float(v_positions[idx][2] - v_initial[idx][2])
-        if abs(dx) < 1e-12 and abs(dy) < 1e-12 and abs(dz) < 1e-12:
-            continue
-        if has_move_vertex:
-            mesh.move_vertex(v_obj, QVector3D(dx, dy, dz))
-            recorded_deltas.append((mesh, v_obj, dx, dy, dz))
-
-    return updated_count, len(v_positions), recorded_deltas
-
-
-def _refresh_viewport_now(viewport):
-    sc = getattr(viewport, "scene", None)
-    if sc is not None:
-        for m in _resolve_pressure_target_meshes(sc):
-            if hasattr(m, "note_rewound") and callable(m.note_rewound):
+        note = getattr(mesh, "note_rewound", None)
+        if callable(note):
+            try:
+                note()
+            except Exception:
+                pass
+        for attr in ("_chunk_dirty", "_attrs_dirty", "_dirty",
+                     "_lines_dirty", "_edges_dirty"):
+            if hasattr(mesh, attr):
                 try:
-                    m.note_rewound()
+                    setattr(mesh, attr, True)
                 except Exception:
                     pass
+        for attr in ("_flags_gen", "_mut_serial"):
+            if hasattr(mesh, attr):
+                try:
+                    setattr(mesh, attr, int(getattr(mesh, attr, 0) or 0) + 1)
+                except Exception:
+                    pass
+
+
+def _bump_scene_versions(scene):
+    """Marks the document as changed so the viewport rebuilds what it draws."""
+    if scene is None:
+        return
+    for attr in ("geometry_version", "content_version", "version"):
+        val = getattr(scene, attr, None)
+        if isinstance(val, int) and not isinstance(val, bool):
+            try:
+                setattr(scene, attr, val + 1)
+            except Exception:
+                pass
+
+
+class BubblePressureCommand(Command):
+    """One pressure stroke as a single undo step.
+
+    It keeps ``(mesh, vertex, old_xyz, new_xyz)`` for every vertex it moves
+    and assigns those positions in :meth:`do` / :meth:`undo`. Doing the move
+    here — instead of inside ``SnapshotImport`` plus a hook on the Undo
+    action — makes both cases right:
+
+    * loose geometry: only this command moves the vertices, so Ctrl+Z does
+      not push them a second time after ``SnapshotImport`` restored
+      ``scene.mesh``;
+    * a group: ``SnapshotImport`` does not record group meshes, and here the
+      command itself brings them back, whatever triggered the undo.
+
+    Positions are absolute because ``p + (q - p)`` is not ``q`` in
+    ``QVector3D`` single precision: undoing with inverse deltas left the mesh
+    slightly off after a few round trips.
+    """
+
+    def __init__(self, moves):
+        super().__init__()
+        self.moves = [
+            (mesh, vertex, tuple(old), tuple(new))
+            for mesh, vertex, old, new in moves
+        ]
+        self.meshes = []
+        for mesh, _vertex, _old, _new in self.moves:
+            if not any(mesh is seen for seen in self.meshes):
+                self.meshes.append(mesh)
+
+    def _set_positions(self, scene, use_new):
+        for mesh, vertex, old, new in self.moves:
+            _set_vertex_position(mesh, vertex, new if use_new else old)
+        _mark_meshes_changed(self.meshes)
+        _bump_scene_versions(scene)
+
+    def do(self, scene):
+        """Applies the stroke (first run and redo)."""
+        self._set_positions(scene, True)
+
+    def undo(self, scene):
+        """Puts every moved vertex back where it was before the stroke."""
+        self._set_positions(scene, False)
+
+
+def _refresh_viewport_now(viewport, meshes=None):
+    """Repaints the viewport after the preview moved vertices by hand."""
+    if meshes is None:
+        sc = getattr(viewport, "scene", None)
+        meshes = (
+            [mesh for mesh, _faces in _resolve_pressure_targets(sc)]
+            if sc is not None
+            else []
+        )
+    _mark_meshes_changed(list(meshes))
     if hasattr(viewport, "notify_scene_changed") and callable(viewport.notify_scene_changed):
         try:
             viewport.notify_scene_changed()
@@ -853,7 +821,7 @@ def _refresh_viewport_now(viewport):
     qapp = QApplication.instance()
     if qapp is not None:
         qapp.processEvents()
-        
+
 
 def _on_apply_bubble_pressure(app):
     """Opens zero-centered pressure dialog with live viewport deformation preview."""
@@ -864,46 +832,56 @@ def _on_apply_bubble_pressure(app):
         return
 
     scene = getattr(viewport, "scene", None)
-    target_meshes = _resolve_pressure_target_meshes(scene) if scene is not None else []
 
-    # Guarda o deslocamento atualmente aplicado pela prévia: {(id(mesh), id(v_obj)): (mesh, v_obj, dx, dy, dz)}
-    active_preview = {}
+    # Alvos com as faces que podem se mover. A seleção pode mudar com o
+    # diálogo aberto (ele não é modal), então o cache é refeito quando ela muda.
+    target_cache = {"key": None, "targets": []}
 
-    def _set_preview_deltas(new_delta_list):
-        # 1. Desfaz exatamente o que estava ativo na prévia anterior
-        for mesh, v_obj, dx, dy, dz in active_preview.values():
-            if hasattr(mesh, "move_vertex") and callable(mesh.move_vertex):
-                try:
-                    mesh.move_vertex(v_obj, QVector3D(-dx, -dy, -dz))
-                except Exception:
-                    pass
-        active_preview.clear()
+    def _current_targets():
+        scene_now = getattr(viewport, "scene", None)
+        selection = getattr(scene_now, "selection", None)
+        edit_grp = getattr(scene_now, "edit_group", None)
+        key = (
+            id(scene_now),
+            id(selection),
+            id(edit_grp),
+            frozenset(id(item) for item in selection) if selection else frozenset(),
+        )
+        if key != target_cache["key"]:
+            target_cache["key"] = key
+            target_cache["targets"] = _pressure_targets(scene_now)
+        return target_cache["targets"]
 
-        # 2. Aplica os novos deltas da prévia
-        for mesh, v_obj, dx, dy, dz in new_delta_list:
-            if hasattr(mesh, "move_vertex") and callable(mesh.move_vertex):
-                try:
-                    mesh.move_vertex(v_obj, QVector3D(dx, dy, dz))
-                    active_preview[(id(mesh), id(v_obj))] = (mesh, v_obj, dx, dy, dz)
-                except Exception:
-                    pass
+    # Deslocamento que a prévia está aplicando agora:
+    # [(mesh, v_obj, old_xyz, new_xyz), ...] — guardado com posições absolutas
+    # para devolver a malha exatamente ao que era antes da prévia.
+    preview_moves = []
 
-        _refresh_viewport_now(viewport)
+    def _clear_preview():
+        nonlocal preview_moves
+        applied = preview_moves
+        preview_moves = []
+        if not applied:
+            return
+        for mesh, v_obj, old_xyz, _new_xyz in applied:
+            _set_vertex_position(mesh, v_obj, old_xyz)
+        _refresh_viewport_now(viewport, [m for m, _v, _o, _n in applied])
 
     def _update_preview(pressure_val, relax_val):
-        if abs(pressure_val) < 1e-12 or not target_meshes:
-            _set_preview_deltas([])
+        _clear_preview()
+        if abs(pressure_val) < 1e-12:
             return
-        computed = []
-        for mesh in target_meshes:
-            if not list(getattr(mesh, "faces", None) or []):
-                continue
+        for mesh, faces in _current_targets():
             try:
-                _, _, d = _compute_pressure_deltas(mesh, pressure_val, relax_val)
-                computed.extend(d)
+                _, _, moves = _compute_pressure_moves(
+                    mesh, pressure_val, relax_val, faces
+                )
             except Exception:
-                pass
-        _set_preview_deltas(computed)
+                continue
+            for m_ref, v_obj, old_xyz, new_xyz in moves:
+                if _set_vertex_position(m_ref, v_obj, new_xyz):
+                    preview_moves.append((m_ref, v_obj, old_xyz, new_xyz))
+        _refresh_viewport_now(viewport, [m for m, _v, _o, _n in preview_moves])
 
     strings = _active_strings()
     dlg = BubblePressureDialog(
@@ -914,50 +892,33 @@ def _on_apply_bubble_pressure(app):
     accepted = dlg.exec() == BubblePressureDialog.Accepted
 
     # Remove a prévia antes de registrar no histórico (ou ao cancelar)
-    _set_preview_deltas([])
+    _clear_preview()
 
     if not accepted:
         return
 
     params = dlg.parametros()
     t0 = time.perf_counter()
-    stats = {"updated": 0, "total": 0, "deltas": []}
 
-    def mutate(scene_):
-        meshes_now = _resolve_pressure_target_meshes(scene_)
-        if not meshes_now:
-            raise RuntimeError(_t("ERR_NO_MESH"))
+    targets = _pressure_targets(getattr(viewport, "scene", None) or scene)
+    if not targets:
+        QMessageBox.warning(window, PLUGIN_NAME, _t("ERR_NO_PRESSURE_TARGET"))
+        return
 
-        total_upd = 0
-        total_v = 0
-        applied_any = False
-        all_deltas = []
-
-        for mesh in meshes_now:
-            if not list(getattr(mesh, "faces", None) or []):
-                continue
-            upd, tot, deltas = _compute_pressure_deltas(
+    moves = []
+    total_updated = 0
+    total_vertices = 0
+    try:
+        for mesh, faces in targets:
+            upd, tot, mesh_moves = _compute_pressure_moves(
                 mesh=mesh,
                 pressure=params["pressure"],
                 relax_steps=params["relax_steps"],
+                faces=faces,
             )
-            if hasattr(mesh, "move_vertex") and callable(mesh.move_vertex):
-                for m_ref, v_obj, dx, dy, dz in deltas:
-                    m_ref.move_vertex(v_obj, QVector3D(dx, dy, dz))
-            total_upd += upd
-            total_v += tot
-            applied_any = True
-            all_deltas.extend(deltas)
-
-        if not applied_any:
-            raise RuntimeError(_t("ERR_NO_FACES"))
-
-        stats["updated"] = total_upd
-        stats["total"] = total_v
-        stats["deltas"] = all_deltas
-
-    try:
-        viewport.history.execute(SnapshotImport(mutate))
+            total_updated += upd
+            total_vertices += tot
+            moves.extend(mesh_moves)
     except Exception as exc:
         QMessageBox.critical(
             window,
@@ -966,23 +927,28 @@ def _on_apply_bubble_pressure(app):
         )
         return
 
-    if stats["deltas"]:
-        cur_undo_len = len(getattr(viewport.history, "undo_stack", []) or [])
-        _PRESSURE_UNDO_STACK.append((cur_undo_len, stats["deltas"]))
-        _PRESSURE_REDO_STACK.clear()
-
-    _refresh_viewport_now(viewport)
+    if moves:
+        try:
+            viewport.history.execute(BubblePressureCommand(moves))
+        except Exception as exc:
+            QMessageBox.critical(
+                window,
+                PLUGIN_NAME,
+                _t("ERR_PRESSURE_FAILED", error=exc),
+            )
+            return
+        _refresh_viewport_now(viewport, [mesh for mesh, _faces in targets])
 
     elapsed_ms = (time.perf_counter() - t0) * 1000.0
     ResultDialog(
         pressure=params["pressure"],
-        updated_vertices=stats["updated"],
-        total_vertices=stats["total"],
+        updated_vertices=total_updated,
+        total_vertices=total_vertices,
         elapsed_ms=elapsed_ms,
         parent=window,
         strings=strings,
     ).exec()
-    
+
 
 def _extract_group_mesh(obj):
     """Returns Mesh object from a Group or entity if available."""
@@ -997,39 +963,140 @@ def _extract_group_mesh(obj):
     return None
 
 
-def _resolve_pressure_target_meshes(scene):
-    """Finds target Mesh objects (prioritizing active/selected/latest groups)."""
-    meshes = []
-    seen_ids = set()
+def _face_item(obj):
+    """Returns ``obj`` when it is a scene face (a ``loop`` with 3+ corners)."""
+    if obj is None:
+        return None
+    loop = getattr(obj, "loop", None)
+    if loop is None:
+        return None
+    seq = loop() if callable(loop) else loop
+    try:
+        return obj if len(list(seq)) >= 3 else None
+    except TypeError:
+        return None
 
-    def _add_mesh(m):
-        if m is not None and id(m) not in seen_ids:
-            seen_ids.add(id(m))
-            meshes.append(m)
 
-    edit_grp = getattr(scene, "edit_group", None)
-    _add_mesh(_extract_group_mesh(edit_grp))
+def _selected_faces(selection):
+    """Faces named by the selection: the faces themselves and those of its edges."""
+    faces = []
+    seen = set()
 
-    sel = getattr(scene, "selection", None)
-    if sel:
-        for item in list(sel):
-            gm = _extract_group_mesh(item)
-            if gm is not None and getattr(gm, "faces", None):
-                _add_mesh(gm)
+    def _add(face):
+        if id(face) not in seen:
+            seen.add(id(face))
+            faces.append(face)
 
+    for item in selection:
+        face = _face_item(item)
+        if face is not None:
+            _add(face)
+            continue
+        if getattr(item, "v0", None) is None:
+            continue
+        edge_faces = getattr(item, "faces", None)
+        seq = edge_faces() if callable(edge_faces) else edge_faces
+        if not seq:
+            continue
+        for candidate in seq:
+            other = _face_item(candidate)
+            if other is not None:
+                _add(other)
+
+    return faces
+
+
+def _faces_by_owner_mesh(scene, faces):
+    """Splits ``faces`` per mesh that owns them (active, loose or a group)."""
+    pending = list(faces)
+    if not pending:
+        return []
+
+    candidates = []
+
+    def _add_candidate(mesh):
+        if mesh is not None and all(mesh is not seen for seen in candidates):
+            candidates.append(mesh)
+
+    _add_candidate(_extract_group_mesh(getattr(scene, "edit_group", None)))
+    _add_candidate(getattr(scene, "mesh", None))
+    _add_candidate(getattr(scene, "loose_mesh", None))
     groups = getattr(scene, "groups", None)
-    if isinstance(groups, (list, tuple)) and groups:
-        for grp in reversed(groups):
-            gm = _extract_group_mesh(grp)
-            if gm is not None and getattr(gm, "faces", None):
-                _add_mesh(gm)
-                break
+    if isinstance(groups, (list, tuple)):
+        for grp in groups:
+            _add_candidate(_extract_group_mesh(grp))
 
-    if not meshes:
-        loose = getattr(scene, "loose_mesh", None) or getattr(scene, "mesh", None)
-        _add_mesh(loose)
+    found = []
+    for mesh in candidates:
+        if not pending:
+            break
+        mesh_faces = getattr(mesh, "faces", None) or []
+        owned = {id(f) for f in mesh_faces}
+        matched = [f for f in pending if id(f) in owned]
+        if not matched:
+            continue
+        found.append((mesh, matched))
+        matched_ids = {id(f) for f in matched}
+        pending = [f for f in pending if id(f) not in matched_ids]
 
-    return meshes
+    # A face no live mesh owns is stale (deleted behind the selection): there is
+    # nothing of it to move, so it is dropped instead of guessed onto a mesh.
+    return found
+
+
+def _resolve_pressure_targets(scene):
+    """Targets of a pressure stroke as ``[(mesh, faces), ...]``.
+
+    ``faces`` is only the part of the mesh the user picked, so inflating one
+    loose surface no longer drags every other loose mesh of the scene with it
+    (all loose geometry shares a single ``scene.loose_mesh``).
+
+    The targets are, and only are: the groups in the selection (whole mesh),
+    the faces/edges in the selection (just those faces) and the group being
+    edited (whole mesh when none of its faces is selected).
+    """
+    if scene is None:
+        return []
+
+    selection = getattr(scene, "selection", None)
+    items = list(selection) if selection else []
+
+    whole_meshes = []
+
+    def _add_whole(mesh):
+        if mesh is not None and all(mesh is not seen for seen in whole_meshes):
+            whole_meshes.append(mesh)
+
+    for item in items:
+        _add_whole(_extract_group_mesh(item))
+
+    subsets = {}
+    for mesh, faces in _faces_by_owner_mesh(scene, _selected_faces(items)):
+        subsets[id(mesh)] = (mesh, list(faces))
+
+    edit_mesh = _extract_group_mesh(getattr(scene, "edit_group", None))
+    if edit_mesh is not None and id(edit_mesh) not in subsets:
+        _add_whole(edit_mesh)
+
+    resolved = [(mesh, None) for mesh in whole_meshes]
+    for mesh, faces in subsets.values():
+        if any(mesh is seen for seen in whole_meshes):
+            continue
+        resolved.append((mesh, faces))
+
+    return resolved
+
+
+def _pressure_targets(scene):
+    """``_resolve_pressure_targets`` with the face lists resolved."""
+    resolved = []
+    for mesh, faces in _resolve_pressure_targets(scene):
+        if faces is None:
+            faces = getattr(mesh, "faces", None) or []
+        faces = list(faces)
+        if faces:
+            resolved.append((mesh, faces))
+    return resolved
 
 
 def _on_create_soap_bubble(app):
@@ -1107,61 +1174,20 @@ def _on_create_soap_bubble(app):
     ).exec()
 
 
-def _apply_deltas_and_refresh(viewport, deltas, sign=1.0):
-    """Applies vertex deltas (sign=+1.0 for redo, -1.0 for undo) and refreshes viewport."""
-    for mesh, v_obj, dx, dy, dz in deltas:
-        if hasattr(mesh, "move_vertex") and callable(mesh.move_vertex):
-            try:
-                mesh.move_vertex(
-                    v_obj,
-                    QVector3D(sign * dx, sign * dy, sign * dz),
-                )
-            except Exception:
-                pass
+def _compute_pressure_moves(mesh, pressure, relax_steps=25, faces=None):
+    """Computes the vertex moves without mutating the mesh.
 
-    sc = getattr(viewport, "scene", None)
-    if sc is not None:
-        for m in _resolve_pressure_target_meshes(sc):
-            if hasattr(m, "note_rewound") and callable(m.note_rewound):
-                try:
-                    m.note_rewound()
-                except Exception:
-                    pass
-    if hasattr(viewport, "notify_scene_changed"):
-        viewport.notify_scene_changed()
-    if hasattr(viewport, "update"):
-        viewport.update()
+    ``faces`` limits the stroke to those faces of ``mesh`` (``None`` = every
+    face of the mesh), so a selection can be inflated without touching the rest
+    of the shared loose mesh.
 
-
-def _sync_pressure_history(app):
-    """Synchronizes vertex deltas for both Undo and Redo actions."""
-    global _PRESSURE_UNDO_STACK, _PRESSURE_REDO_STACK
-    viewport, _ = _resolve_viewport_and_window(app)
-    hist = getattr(viewport, "history", None)
-    if hist is None:
-        return
-
-    cur_len = len(getattr(hist, "undo_stack", []) or [])
-
-    if _PRESSURE_UNDO_STACK:
-        expected_len, deltas = _PRESSURE_UNDO_STACK[-1]
-        if cur_len < expected_len:
-            _PRESSURE_UNDO_STACK.pop()
-            _PRESSURE_REDO_STACK.append((expected_len, deltas))
-            _apply_deltas_and_refresh(viewport, reversed(deltas), sign=-1.0)
-            return
-
-    if _PRESSURE_REDO_STACK:
-        expected_len, deltas = _PRESSURE_REDO_STACK[-1]
-        if cur_len >= expected_len:
-            _PRESSURE_REDO_STACK.pop()
-            _PRESSURE_UNDO_STACK.append((expected_len, deltas))
-            _apply_deltas_and_refresh(viewport, deltas, sign=+1.0)
-
-
-def _compute_pressure_deltas(mesh, pressure, relax_steps=25):
-    """Computes vertex displacement deltas without mutating the mesh yet."""
-    faces = list(getattr(mesh, "faces", None) or [])
+    Returns ``(updated, total, moves)`` where each entry of ``moves`` is
+    ``(mesh, vertex, old_xyz, new_xyz)`` — the previous and the new position
+    of a vertex that actually moved.
+    """
+    if faces is None:
+        faces = getattr(mesh, "faces", None) or []
+    faces = list(faces)
     if not faces:
         raise RuntimeError(_t("ERR_NO_FACES"))
 
@@ -1281,40 +1307,30 @@ def _compute_pressure_deltas(mesh, pressure, relax_steps=25):
             next_pos[idx][2] = 0.5 * (v_positions[idx][2] + az)
         v_positions = next_pos
 
-    deltas = []
+    moves = []
     for idx in free_indices:
         v_obj = v_objects[idx]
         if v_obj is None:
             continue
-        dx = float(v_positions[idx][0] - v_initial[idx][0])
-        dy = float(v_positions[idx][1] - v_initial[idx][1])
-        dz = float(v_positions[idx][2] - v_initial[idx][2])
-        if abs(dx) < 1e-12 and abs(dy) < 1e-12 and abs(dz) < 1e-12:
+        old_xyz = (
+            float(v_initial[idx][0]),
+            float(v_initial[idx][1]),
+            float(v_initial[idx][2]),
+        )
+        new_xyz = (
+            float(v_positions[idx][0]),
+            float(v_positions[idx][1]),
+            float(v_positions[idx][2]),
+        )
+        if (
+            abs(new_xyz[0] - old_xyz[0]) < 1e-12
+            and abs(new_xyz[1] - old_xyz[1]) < 1e-12
+            and abs(new_xyz[2] - old_xyz[2]) < 1e-12
+        ):
             continue
-        deltas.append((mesh, v_obj, dx, dy, dz))
+        moves.append((mesh, v_obj, old_xyz, new_xyz))
 
-    return updated_count, len(v_positions), deltas
-
-
-def _apply_raw_deltas(viewport, deltas, sign=1.0):
-    """Moves vertices by `sign * delta` and refreshes mesh/viewport."""
-    for mesh, v_obj, dx, dy, dz in deltas:
-        if hasattr(mesh, "move_vertex") and callable(mesh.move_vertex):
-            try:
-                mesh.move_vertex(v_obj, QVector3D(sign * dx, sign * dy, sign * dz))
-            except Exception:
-                pass
-
-    sc = getattr(viewport, "scene", None)
-    if sc is not None:
-        for m in _resolve_pressure_target_meshes(sc):
-            if hasattr(m, "note_rewound") and callable(m.note_rewound):
-                try:
-                    m.note_rewound()
-                except Exception:
-                    pass
-    if hasattr(viewport, "update"):
-        viewport.update()
+    return updated_count, len(v_positions), moves
 
 
 def setup(app):
@@ -1346,17 +1362,3 @@ def setup(app):
     toolbar.addAction(pressure_action)
 
     window.addToolBar(toolbar)
-
-    for act in window.findChildren(QAction):
-        txt_low = act.text().strip().lower()
-        sc_up = act.shortcut().toString().upper()
-        if (
-            txt_low in ("undo", "redo")
-            or sc_up in ("CTRL+Z", "CTRL+Y", "CTRL+SHIFT+Z")
-        ):
-            try:
-                act.triggered.connect(
-                    lambda checked=False, a=app: _sync_pressure_history(a)
-                )
-            except Exception:
-                pass

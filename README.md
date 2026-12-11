@@ -32,8 +32,8 @@ The plugin also features a real-time **Bubble Pressure** tool that inflates or d
 - **Physical Relaxation & Smoothing**:
   - Iterative 3D Laplacian mesh relaxation routines to balance surface tension and remove geometric artifacts.
 - **Non-Destructive Viewport History**:
-  - Fully integrated with IngeTrazo's native `SnapshotImport` system.
-  - Synchronized custom undo/redo stacks (`Ctrl+Z` / `Ctrl+Y`) for vertex-level deformation tracking.
+  - Surface creation goes through IngeTrazo's native `SnapshotImport` system.
+  - Bubble pressure is a dedicated `Command` (`BubblePressureCommand`) that stores the old and new position of every moved vertex and restores them in `do` / `undo`, so a single `Ctrl+Z` brings the shape back — on loose geometry and inside groups alike.
 - **Dynamic Orientation & Grouping**:
   - Automatic face normal orientation (ensuring front faces point outward/upward).
   - Optional containerization into dedicated `Group` entities or direct loose mesh integration.
@@ -100,6 +100,7 @@ $$z = \frac{h}{2} (u^2 - v^2)$$
 
 The **Apply Pressure** feature allows users to inflate or deflate existing 3D surface meshes:
 
+- **Selected Geometry Only**: The stroke is applied to what the tool is allowed to touch — the groups in the selection (whole mesh), the faces/edges in the selection (just those faces) and the group being edited. Because every loose surface shares a single `scene.loose_mesh`, using the face selection keeps one loose bubble from dragging the rest of the scene along; with nothing selected (and no group open) the tool asks for a selection instead of guessing.
 - **Boundary Detection**: Scans edge face counts. Edges referenced by $\le 1$ face are identified as open borders and permanently fixed in space to act as structural anchor cables.
 - **Normal Accumulation**: Computes unweighted unit face normals and sums them at vertex junctions to determine smooth normal displacement vectors $\vec{N}_v$.
 - **Distance-Weighted Falloff**: Internal free vertices receive bell-curve weighted displacement proportional to their distance $d$ from the mesh centroid:
@@ -112,7 +113,7 @@ The **Apply Pressure** feature allows users to inflate or deflate existing 3D su
   - A custom `QRubberBand` track dynamically grows from center zero:
     - **Blue bar (`#3b82f6`)**: Positive outward inflation.
     - **Orange bar (`#f97316`)**: Negative inward depression.
-- **Live Preview System**: Computes temporary coordinate deltas during slider drag, applying non-destructive preview transforms directly in the Viewport. Canceling the dialog restores the exact base geometry; clicking **OK** commits the operation as an atomic transaction.
+- **Live Preview System**: Computes temporary coordinate deltas during slider drag, applying non-destructive preview transforms directly in the Viewport. Canceling the dialog restores the exact base geometry; clicking **OK** commits the operation as a single undo step.
 
 ---
 
@@ -120,9 +121,10 @@ The **Apply Pressure** feature allows users to inflate or deflate existing 3D su
 
 To ensure complete compatibility with IngeTrazo's viewport undo history:
 
-1. Operations are wrapped inside `SnapshotImport(mutate)` calls.
-2. The plugin registers internal delta stacks (`_PRESSURE_UNDO_STACK` and `_PRESSURE_REDO_STACK`).
-3. Viewport shortcut triggers (`Ctrl+Z`, `Ctrl+Y`, `Ctrl+Shift+Z`) and undo actions are automatically monitored. When an undo step reverts a pressure command, the corresponding vertex deltas are cleanly inverted without corrupting surrounding scene history.
+1. Surface creation is wrapped inside `SnapshotImport(mutate)`.
+2. Bubble pressure runs as its own `Command` (`BubblePressureCommand`): it keeps `(mesh, vertex, old_xyz, new_xyz)` for every vertex it moves and assigns those positions in `do(scene)` / `undo(scene)`.
+3. The command is registered with `viewport.history.execute(...)`, so `Ctrl+Z` / `Ctrl+Y` handled by IngeTrazo itself undo and redo the stroke — no hook on the Undo/Redo actions, and no second move on loose geometry (where `SnapshotImport` already restores `scene.mesh`) or on group meshes (which `SnapshotImport` does not record).
+4. Positions are written absolutely (`Mesh.place_vertex`), because undoing with inverse deltas accumulated float32 drift.
 
 ---
 

@@ -10,9 +10,25 @@
 import importlib.util
 import os
 import sys
+import types
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
 _CORE_DIR = os.path.join(_HERE, "core")
+# Nome privado do pacote: os módulos de core/ são carregados daqui, então o
+# plugin nunca ocupa um nome genérico de topo em `sys.modules` (como "dialogs"),
+# que outra extensão poderia querer para si.
+_PACKAGE_NAME = "_igz_soapbubble_core"
+
+
+def _register_private_package():
+    """Registra o pacote privado que dá nome aos módulos de `core/`."""
+    pkg = sys.modules.get(_PACKAGE_NAME)
+    if pkg is None:
+        pkg = types.ModuleType(_PACKAGE_NAME)
+        pkg.__package__ = _PACKAGE_NAME
+        sys.modules[_PACKAGE_NAME] = pkg
+    pkg.__path__ = [_CORE_DIR]
+    return pkg
 
 
 def _load_module_from_file(module_name, file_path):
@@ -28,16 +44,19 @@ def _load_module_from_file(module_name, file_path):
 
 
 # Carrega dialogs e core garantindo nomes consistentes no sys.modules
+_package_mod = _register_private_package()
+
 _dialogs_mod = _load_module_from_file(
-    "_igz_soapbubble_core.dialogs",
+    _PACKAGE_NAME + ".dialogs",
     os.path.join(_CORE_DIR, "dialogs.py"),
 )
-sys.modules["dialogs"] = _dialogs_mod
+_package_mod.dialogs = _dialogs_mod
 
 _core_mod = _load_module_from_file(
-    "_igz_soapbubble_core.igz_soapbubble",
+    _PACKAGE_NAME + ".igz_soapbubble",
     os.path.join(_CORE_DIR, "igz_soapbubble.py"),
 )
+_package_mod.igz_soapbubble = _core_mod
 
 # Ponto de entrada do plugin. Precisa ser uma função `setup(app)` definida
 # neste arquivo: é isso que o IngeTrazo chama ao carregar o plugin e o que a

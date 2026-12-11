@@ -8,6 +8,7 @@
   "ERR_NO_CONTOUR": "Wählen Sie mindestens 3 Kanten oder Punkte aus, die eine 3D-Kontur im Ansichtsfenster bilden, bevor Sie diesen Modus verwenden.",
   "ERR_NO_MESH": "In der aktiven Szene wurde kein Zielnetz gefunden.",
   "ERR_NO_FACES": "In der aktiven Szene wurden keine Netzflächen gefunden, um Blasendruck anzuwenden.",
+  "ERR_NO_PRESSURE_TARGET": "Wählen Sie die Gruppe oder die Flächen, die aufgeblasen werden sollen (oder öffnen Sie die Gruppe zum Bearbeiten), bevor Sie den Blasendruck anwenden.",
   "ERR_CREATE_FAILED": "Fehler beim Erstellen der Fläche im Ansichtsfenster:\n{error}",
   "ERR_PRESSURE_FAILED": "Fehler beim Anwenden des Blasendrucks im Ansichtsfenster:\n{error}",
 

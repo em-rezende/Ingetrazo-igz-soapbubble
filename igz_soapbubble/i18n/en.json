@@ -8,6 +8,7 @@
   "ERR_NO_CONTOUR": "Select at least 3 edges or points forming a 3D contour in the Viewport before using this mode.",
   "ERR_NO_MESH": "No target mesh found in the active scene.",
   "ERR_NO_FACES": "No mesh faces found in the active scene to apply bubble pressure.",
+  "ERR_NO_PRESSURE_TARGET": "Select the group or the faces you want to inflate (or open the group for editing) before applying bubble pressure.",
   "ERR_CREATE_FAILED": "Failed to create surface in the Viewport:\n{error}",
   "ERR_PRESSURE_FAILED": "Failed to apply bubble pressure in the Viewport:\n{error}",
   "WIN_CREATE_TITLE": "Soap Bubble — Create Surface",

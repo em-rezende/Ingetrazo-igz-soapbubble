@@ -14,14 +14,14 @@
 # publique o ZIP numa Release e atualize version, download e sha256 aqui.
 
 id = "igz_soapbubble"
-version = "1.0.0"
+version = "1.0.1"
 author = "Ezequiel M. Rezende"
 author_url = "https://github.com/em-rezende"
 
 license = "GPL-3.0-or-later"
 repository = "https://github.com/em-rezende/Ingetrazo-igz-soapbubble"
-download = "https://github.com/em-rezende/Ingetrazo-igz-soapbubble/releases/download/v1.0.0/igz_soapbubble-1.0.0.zip"
-sha256 = "f4041a81b7f0521103de6b5b458525c547ffb923d3333370d52de45c2695d1f9"
+download = "https://github.com/em-rezende/Ingetrazo-igz-soapbubble/releases/download/v1.0.1/igz_soapbubble-1.0.1.zip"
+sha256 = "4fabfe96a00e9e464ffbf3ebf9afb5f31cb7eceeb2a61df2b31767305644e2d8"
 
 ingetrazo = "0.6.3.2"
 screenshot = "igz_soapbubble.png"

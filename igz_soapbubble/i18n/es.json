@@ -8,6 +8,7 @@
   "ERR_NO_CONTOUR": "Seleccione al menos 3 aristas o puntos que formen un contorno 3D en la vista antes de usar este modo.",
   "ERR_NO_MESH": "No se encontró ninguna malla de destino en la escena activa.",
   "ERR_NO_FACES": "No se encontraron caras de malla en la escena activa para aplicar la presión de burbuja.",
+  "ERR_NO_PRESSURE_TARGET": "Seleccione el grupo o las caras que desea inflar (o abra el grupo para editarlo) antes de aplicar la presión de burbuja.",
   "ERR_CREATE_FAILED": "No se pudo crear la superficie en la vista:\n{error}",
   "ERR_PRESSURE_FAILED": "No se pudo aplicar la presión de burbuja en la vista:\n{error}",
 

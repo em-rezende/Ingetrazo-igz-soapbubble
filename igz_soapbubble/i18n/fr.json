@@ -8,6 +8,7 @@
   "ERR_NO_CONTOUR": "Sélectionnez au moins 3 arêtes ou points formant un contour 3D dans la vue avant d'utiliser ce mode.",
   "ERR_NO_MESH": "Aucun maillage cible trouvé dans la scène active.",
   "ERR_NO_FACES": "Aucune face de maillage trouvée dans la scène active pour appliquer la pression de bulle.",
+  "ERR_NO_PRESSURE_TARGET": "Sélectionnez le groupe ou les faces à gonfler (ou ouvrez le groupe pour l'éditer) avant d'appliquer la pression de bulle.",
   "ERR_CREATE_FAILED": "Échec de la création de la surface dans la vue :\n{error}",
   "ERR_PRESSURE_FAILED": "Échec de l'application de la pression de bulle dans la vue :\n{error}",
 

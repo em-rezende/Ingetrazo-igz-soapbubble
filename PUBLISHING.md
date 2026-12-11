@@ -18,6 +18,13 @@ aparecer em <https://ingetrazo.com/extensiones> (o catálogo
 > <https://github.com/ingelibre/ingetrazo-extensions/pull/530> — verificações
 > `check`, `automerge` e `pull-request` aprovadas; aguardando a revisão de um
 > mantenedor.
+>
+> **Revisão do PR (2026-12-11):** o mantenedor pediu três ajustes — a pressão
+> como `Command` próprio (um único desfazer, sem hook em `Ctrl+Z`/`Ctrl+Y`),
+> pressão restrita ao grupo em edição/seleção, e `dialogs` importado só pelo
+> nome privado. As correções estão neste repositório e o pacote foi refeito
+> como **1.0.1** (§ *Nova versão*): falta publicar a tag/Release `v1.0.1` e
+> atualizar a ficha do PR com a nova versão e o novo `sha256`.
 
 ---
 
@@ -203,7 +210,11 @@ Adds **Soap Bubble** (`igz_soapbubble`), a plugin by Ezequiel M. Rezende
 - **Apply Bubble Pressure…** inflates or depresses an existing mesh along its
   vertex normals, with a live preview while the pressure slider is dragged, a
   magnitude/direction indicator and undo/redo integrated into the model
-  history (`SnapshotImport`), so every operation is one undo step.
+  history (a `Command` that stores the old and new position of every moved
+  vertex), so every operation is one undo step. It acts only on what is
+  selected — the selected groups, the selected faces/edges, or the group being
+  edited — so a loose bubble no longer inflates the other loose surfaces that
+  share the same `scene.loose_mesh`.
 
 The plugin is a Python package (`__init__.py` plus `core/`, `i18n/`, `icons/`)
 that exposes `setup(app)` and adds its own toolbar; it installs from the single
@@ -215,10 +226,10 @@ and the icons follow the light and dark themes.
 
 No. The plugin only works inside IngeTrazo: it reads the current selection, the
 scene meshes and its own JSON translation files, and mutates the document
-through IngeTrazo's `SnapshotImport` command layer (undoable). It opens no
-sockets, starts no processes and never removes files. The only imports are
-PySide6 and the application's own `core.history`, `core.i18n`, `core.group`
-and `core.scene`.
+through IngeTrazo's history (`SnapshotImport` for new surfaces,
+`Command` for the pressure stroke). It opens no sockets, starts no processes
+and never removes files. The only imports are PySide6 and the application's own
+`core.history`, `core.i18n`, `core.group` and `core.scene`.
 
 Repository: https://github.com/em-rezende/Ingetrazo-igz-soapbubble
 
@@ -269,6 +280,34 @@ ZIP com `ast`, igual ao catálogo — que **lê** o código e nunca o executa.
 O `id` (`igz_soapbubble`) **nunca muda**: é a identidade da extensão no
 catálogo e o nome da pasta que o IngeTrazo instala em
 `%APPDATA%\ingetrazo\plugins\`.
+
+---
+
+## Checklist da 1.0.1 (revisão do PR) — falta publicar
+
+Correções pedidas pelo mantenedor na revisão do #530:
+
+- [x] Pressão da bolha virou `Command` próprio (`BubblePressureCommand`), com a
+      posição antiga e a nova de cada vértice movido em `do` / `undo`; hook em
+      `Ctrl+Z` / `Ctrl+Y` e as pilhas de deltas (`_PRESSURE_UNDO_STACK` /
+      `_PRESSURE_REDO_STACK`) removidos.
+- [x] `_resolve_pressure_targets` usa só o grupo em edição e a seleção: grupos
+      selecionados (malha inteira) ou as faces/arestas selecionadas (somente
+      elas). Não pega mais o último grupo da cena e não infla a `loose_mesh`
+      inteira quando há faces selecionadas; sem seleção pede uma seleção.
+- [x] `core/dialogs.py` só é importado como `_igz_soapbubble_core.dialogs`
+      (nada de `sys.modules["dialogs"]`).
+- [x] `python tools/build_dist.py` → `dist/igz_soapbubble-1.0.1.zip`
+      (sha256 `4fabfe96a00e9e464ffbf3ebf9afb5f31cb7eceeb2a61df2b31767305644e2d8`)
+      e ficha com `version`, `download` e `sha256` da 1.0.1.
+- [x] `python tools/check_entry.py` termina com `OK`.
+- [x] Revisão conferida com o validador **real** do catálogo
+      (`tools/catalog.py` copiado de `ingelibre/ingetrazo-extensions`, modo
+      `--offline`): `Checked 1 entry.` / `All good.`; o ZIP declara
+      `setup(app)` e o relatório para o revisor tem **0** notas (sem rede,
+      subprocessos, `eval` ou remoção de arquivos).
+- [ ] Tag `v1.0.1` + Release com o ZIP anexado (`v1.0.0` fica como está).
+- [ ] Commit e push das correções; atualizar a ficha no PR #530.
 
 ---
 

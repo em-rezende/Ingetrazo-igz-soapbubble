@@ -8,6 +8,7 @@
   "ERR_NO_CONTOUR": "Seleziona almeno 3 spigoli o punti che formano un contorno 3D nella vista prima di usare questa modalità.",
   "ERR_NO_MESH": "Nessuna mesh di destinazione trovata nella scena attiva.",
   "ERR_NO_FACES": "Nessuna faccia di mesh trovata nella scena attiva per applicare la pressione a bolla.",
+  "ERR_NO_PRESSURE_TARGET": "Seleziona il gruppo o le facce da gonfiare (oppure apri il gruppo per modificarlo) prima di applicare la pressione a bolla.",
   "ERR_CREATE_FAILED": "Impossibile creare la superficie nella vista:\n{error}",
   "ERR_PRESSURE_FAILED": "Impossibile applicare la pressione a bolla nella vista:\n{error}",
 

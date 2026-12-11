@@ -8,6 +8,7 @@
   "ERR_NO_CONTOUR": "使用此模式前，请在视口中选择至少 3 条边或点以构成 3D 轮廓。",
   "ERR_NO_MESH": "在活动场景中未找到目标网格。",
   "ERR_NO_FACES": "在活动场景中未找到可用于施加皂膜气压的网格面。",
+  "ERR_NO_PRESSURE_TARGET": "在施加皂膜气压之前，请选择要膨胀的组或面（或打开该组进行编辑）。",
   "ERR_CREATE_FAILED": "在视口中创建曲面失败：\n{error}",
   "ERR_PRESSURE_FAILED": "在视口中施加皂膜气压失败：\n{error}",
 
