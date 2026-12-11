@@ -22,9 +22,10 @@ aparecer em <https://ingetrazo.com/extensiones> (o catálogo
 > **Revisão do PR (2026-12-11):** o mantenedor pediu três ajustes — a pressão
 > como `Command` próprio (um único desfazer, sem hook em `Ctrl+Z`/`Ctrl+Y`),
 > pressão restrita ao grupo em edição/seleção, e `dialogs` importado só pelo
-> nome privado. As correções estão neste repositório e o pacote foi refeito
-> como **1.0.1** (§ *Nova versão*): falta publicar a tag/Release `v1.0.1` e
-> atualizar a ficha do PR com a nova versão e o novo `sha256`.
+> nome privado. As correções estão em `main` (commit `bc22367`) e foram
+> publicadas como **1.0.1** (tag/Release `v1.0.1`, sha256
+> `4fabfe96…5644e2d8`), com a ficha do PR já atualizada (commit `6eb4e0f`);
+> o `check` do catálogo passou. Falta apenas a re-revisão do mantenedor.
 
 ---
 
@@ -283,7 +284,7 @@ catálogo e o nome da pasta que o IngeTrazo instala em
 
 ---
 
-## Checklist da 1.0.1 (revisão do PR) — falta publicar
+## Checklist da 1.0.1 (revisão do PR) — publicado em 2026-12-11
 
 Correções pedidas pelo mantenedor na revisão do #530:
 
@@ -306,8 +307,24 @@ Correções pedidas pelo mantenedor na revisão do #530:
       `--offline`): `Checked 1 entry.` / `All good.`; o ZIP declara
       `setup(app)` e o relatório para o revisor tem **0** notas (sem rede,
       subprocessos, `eval` ou remoção de arquivos).
-- [ ] Tag `v1.0.1` + Release com o ZIP anexado (`v1.0.0` fica como está).
-- [ ] Commit e push das correções; atualizar a ficha no PR #530.
+- [x] Commit `bc22367` em `main` e tag `v1.0.1` no mesmo commit.
+- [x] Release `v1.0.1` publicada com `dist/igz_soapbubble-1.0.1.zip`
+      (<https://github.com/em-rezende/Ingetrazo-igz-soapbubble/releases/tag/v1.0.1>);
+      o asset baixado da Release tem sha256
+      `4fabfe96…5644e2d8`, igual ao da ficha. O asset do `v1.0.0` não foi
+      substituído.
+- [x] Ficha do PR #530 atualizada no fork (commit `6eb4e0f`, branch
+      `add-igz_soapbubble`, byte a byte igual a
+      `publish/extensions/igz_soapbubble.toml`) e descrição do PR trocada
+      por `dist/PR_BODY.md`.
+- [x] `tools/catalog.py check igz_soapbubble` **online** (baixa o asset,
+      confere o `sha256` e lê o código com `ast`): `Checked 1 entry.` /
+      `All good.`; o workflow `check` do PR terminou em `success`.
+- [x] Comentário no PR respondendo à revisão:
+      <https://github.com/ingelibre/ingetrazo-extensions/pull/530#issuecomment-7637152987>.
+- [ ] Re-revisão do mantenedor (a revisão segue `CHANGES_REQUESTED` até ele
+      aprovar; não é possível re-solicitar pelo token de contribuidor) e,
+      depois, o `sha256` novo em `reviewed.toml`.
 
 ---
 
